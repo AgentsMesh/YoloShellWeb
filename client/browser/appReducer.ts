@@ -72,11 +72,11 @@ export function reduce(state: AppState, intent: Intent): AppState {
     case "conversation/error":
       return failure(state, intent);
     case "conversation/olderStart":
-      return olderStart(state);
+      return olderStart(state, intent.request);
     case "conversation/olderAppend":
       return olderAppend(state, intent);
     case "conversation/olderEnd":
-      return olderEnd(state);
+      return olderEnd(state, intent.request);
     case "request/busy":
       return busy(state, intent);
     case "request/status":

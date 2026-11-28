@@ -85,7 +85,7 @@ export class TerminalView {
       term.focus();
       this.control.requestControl();
     };
-    this.chrome.onTake(() => this.control.requestControl());
+    this.chrome.onTake(() => this.control.requestControl(true));
     this.observer = observeTerminalSize(this.host, () => {
       if (this.control.controlled && !isSeeding(this.stream)) this.fitNow();
     });

@@ -43,6 +43,21 @@ describe("terminal control", () => {
     expect(calls.status.at(-1)).toContain("Read-only");
   });
 
+  test("an unconfirmed write requires the Take control button", () => {
+    const { control, calls, ready } = harness();
+    control.setStream(true, false);
+    ready("observing");
+    control.requestControl(true);
+    control.control({ type: "error", message: "Control was not confirmed", take_required: true });
+    control.input(Uint8Array.of(65));
+    control.paste("clipboard", () => { throw new Error("unexpected paste"); });
+    control.requestControl();
+    expect(calls.take).toBe(1);
+    expect(calls.status.at(-1)).toContain("select Take control");
+    control.requestControl(true);
+    expect(calls.take).toBe(2);
+  });
+
   test("empty emulator input never counts as control intent", () => {
     const { control, calls, ready } = harness(false);
     control.setStream(true, false);

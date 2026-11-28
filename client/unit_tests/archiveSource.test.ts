@@ -6,14 +6,12 @@ import { archiveOps } from "../server/archiveSource";
 function source(methods: string[]) {
   const calls: { method: string; destination: string }[] = [];
   const client = {
-    request: async (method: string, _params: unknown, destination: string) => {
+    request: async (method: string, params: unknown, destination: string) => {
       calls.push({ method, destination });
-      return { hello: { methods } };
-    },
-    list: async (destination: string, includeArchived: boolean) => {
-      expect(includeArchived).toBe(true);
-      calls.push({ method: "list", destination });
-      return { terminals: [{ archived: true }] };
+      if (method === "hello") return { hello: { methods } };
+      expect(method).toBe("list");
+      expect(params).toEqual({ include_archived: true, after: null });
+      return { terminals: [{ archived: true }], next: null };
     },
     readTerminalHistory: async (_request: unknown, destination: string) => {
       calls.push({ method: "history", destination });
@@ -36,9 +34,9 @@ function source(methods: string[]) {
 describe("archive Hub source", () => {
   test("addresses every peer call at that peer instead of the entry Hub", async () => {
     const { calls, ops, peer } = source(["read_terminal_history"]);
-    expect(await ops.list(peer)).toEqual({
+    expect(await ops.list(peer, null)).toEqual({
       terminals: [{ archived: true }],
-      supports: true,
+      supports: true, next: null,
     });
     await ops.history(peer, { target: {} });
     expect(calls).toEqual([
@@ -50,7 +48,7 @@ describe("archive Hub source", () => {
 
   test("can list finished sessions even on a peer without retained history", async () => {
     const { calls, ops, peer } = source([]);
-    expect(await ops.list(peer)).toEqual({ terminals: [{ archived: true }], supports: false });
+    expect(await ops.list(peer, null)).toEqual({ terminals: [{ archived: true }], supports: false, next: null });
     expect(calls).toEqual([{ method: "hello", destination: peer }, { method: "list", destination: peer }]);
   });
 });

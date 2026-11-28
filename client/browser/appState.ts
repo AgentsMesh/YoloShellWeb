@@ -39,7 +39,7 @@ export type ConversationState = {
   reason: string;
   note: string;
   loaded: boolean;
-  older: boolean;
+  older: symbol | null;
 };
 
 export type RequestState = { busy: boolean; status: Status };
@@ -64,7 +64,7 @@ export function emptyConversation(): ConversationState {
     reason: "",
     note: "",
     loaded: false,
-    older: false,
+    older: null,
   };
 }
 

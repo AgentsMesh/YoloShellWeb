@@ -138,9 +138,9 @@ a retry notice. In Chat, paste or use **Attach files** to add attachments to a d
 The [SDK](../sdk/README.md) exposes the same Hub APIs to other plugins.
 
 **History** in the sidebar footer fetches finished and
-archived sessions from their owning machines on demand. A finished session can
-be archived there. Archived history replays the retained output in a read-only
-terminal. The list displays up to 500 rows.
+archived sessions on demand. Select a session to view its retained output.
+A separate Archive action is available with lifecycle access. Load more sessions
+to continue in machine and terminal ID order.
 See [archived terminal history](https://github.com/AgentsMesh/YoloShell/blob/main/docs/adr/0032-archived-terminal-history.md) and
 [ADR 0030](https://github.com/AgentsMesh/YoloShell/blob/main/docs/adr/0030-web-terminal-lifecycle.md).
 

@@ -56,7 +56,7 @@ export const page = documentPage("Yolo Web", "main", `<div id="app" class="app" 
 <p id="archive-note" class="note" role="status" aria-live="polite">Loading…</p>
 <ul id="archive-list" class="rows archive-list"></ul>
 <div id="archive-history" class="archive-history" hidden><div id="archive-terminal" class="terminal-host"></div><p id="archive-history-note" class="note"></p></div>
-<div class="create-actions"><button id="archive-finish" type="button" hidden>Archive</button><button id="archive-back" type="button" hidden>Back</button><button id="archive-close" type="button">Close</button></div>
+<div class="create-actions"><button id="archive-more" type="button" hidden>Load more sessions</button><button id="archive-finish" type="button" hidden>Archive</button><button id="archive-back" type="button" hidden>Back</button><button id="archive-close" type="button">Close</button></div>
 </div>
 </dialog>
 <dialog id="terminal-log-dialog" class="create" aria-labelledby="terminal-log-title">

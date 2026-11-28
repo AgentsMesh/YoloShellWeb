@@ -66,10 +66,10 @@ export function failure(state: AppState, intent: ErrorIntent): AppState {
   };
 }
 
-export function olderStart(state: AppState): AppState {
+export function olderStart(state: AppState, request: symbol): AppState {
   return state.conversation.older
     ? state
-    : { ...state, conversation: { ...state.conversation, older: true } };
+    : { ...state, conversation: { ...state.conversation, older: request } };
 }
 
 export function olderAppend(state: AppState, intent: OlderAppend): AppState {
@@ -89,8 +89,8 @@ export function olderAppend(state: AppState, intent: OlderAppend): AppState {
   };
 }
 
-export function olderEnd(state: AppState): AppState {
-  return state.conversation.older
-    ? { ...state, conversation: { ...state.conversation, older: false } }
+export function olderEnd(state: AppState, request: symbol): AppState {
+  return state.conversation.older === request
+    ? { ...state, conversation: { ...state.conversation, older: null } }
     : state;
 }

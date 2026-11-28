@@ -103,8 +103,12 @@ export const api = {
   startAgent: (body: unknown) => request("/api/agents", body, MUTATION_TIMEOUT_MS),
   job: (id: string) => request(`/api/jobs/${id}`),
   lifecycle: (body: unknown) => request("/api/lifecycle", body, MUTATION_TIMEOUT_MS),
-  archive: (machine?: string) =>
-    request(`/api/archive${machine ? `?machine=${encodeURIComponent(machine)}` : ""}`),
+  archive: (machine?: string, cursor?: string) => {
+    const query = new URLSearchParams();
+    if (machine) query.set("machine", machine);
+    if (cursor) query.set("cursor", cursor);
+    return request(`/api/archive?${query}`);
+  },
   archiveHistory: (query: URLSearchParams) => binary(`/api/archive/history?${query}`),
   terminalLog: (query: URLSearchParams) =>
     binary(`/api/terminal/log?${query}`, "x-log-truncated"),

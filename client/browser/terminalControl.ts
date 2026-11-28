@@ -29,6 +29,7 @@ export type TerminalControlState = ControlState;
 export class TerminalControl {
   private machine: Machine;
   private readonly inputs: PendingInput;
+  private takeRequired = false;
 
   constructor(private readonly host: TerminalControlHost, autoTake: boolean) {
     this.machine = initial(autoTake);
@@ -60,6 +61,7 @@ export class TerminalControl {
     } else if (message?.type === "lease") {
       this.run(leaseEvent(this.machine, message));
     } else if (message?.type === "error") {
+      if (message.take_required) this.takeRequired = true;
       this.run(
         controlError(
           this.machine,
@@ -72,14 +74,14 @@ export class TerminalControl {
   }
 
   input(data: Uint8Array): void {
-    if (this.machine.disposed || this.machine.otherController || !data.byteLength) return;
+    if (this.machine.disposed || this.machine.otherController || this.takeRequired || !data.byteLength) return;
     this.inputs.input(data);
     if (this.inputs.pending && !this.controlled) this.requestControl();
   }
 
   paste(source: PasteSource, insert: (value: string) => void): void {
     if (this.machine.disposed) return;
-    if (this.machine.stream !== "live" || this.machine.otherController) {
+    if (this.machine.stream !== "live" || this.machine.otherController || this.takeRequired) {
       this.host.setInputNotice("Take control of the live terminal and paste again.");
       return;
     }
@@ -97,7 +99,9 @@ export class TerminalControl {
     this.run(releaseEvent(this.machine));
   }
 
-  requestControl(): void {
+  requestControl(explicit = false): void {
+    if (this.takeRequired && !explicit) return;
+    this.takeRequired = false;
     this.run(requestEvent(this.machine));
   }
 
@@ -150,7 +154,7 @@ export class TerminalControl {
   private render(): void {
     const view = presentation(this.machine);
     this.host.showTake(view.showTake);
-    this.host.setStatus(view.status, view.active);
+    this.host.setStatus(this.takeRequired ? "Read-only · select Take control" : view.status, view.active);
   }
 }
 

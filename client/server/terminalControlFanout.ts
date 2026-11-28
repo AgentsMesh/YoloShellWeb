@@ -67,9 +67,9 @@ export class TerminalControlFanout {
     this.broadcastLease();
   }
 
-  deny(clientId: string, message: string): void {
+  deny(clientId: string, message: string, takeRequired = false): void {
     const sink = this.sinks.get(clientId);
-    if (sink) this.send(sink.ws, { type: "error", message });
+    if (sink) this.send(sink.ws, { type: "error", message, ...(takeRequired ? { take_required: true } : {}) });
     this.acquiringClient = null;
     this.sendLease(clientId);
   }

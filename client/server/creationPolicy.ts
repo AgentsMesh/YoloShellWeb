@@ -5,14 +5,14 @@ export type PublicState = "running" | "unknown" | "done" | "error";
 export type CreationTiming = {
   backoffMs: number[];
   maxAttempts: number;
-  maxIntents: number;
+  maxPending: number;
   ttlMs: number;
 };
 
 export const DEFAULT_TIMING: CreationTiming = {
   backoffMs: [1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000],
   maxAttempts: 7,
-  maxIntents: 512,
+  maxPending: 512,
   ttlMs: 24 * 60 * 60_000,
 };
 

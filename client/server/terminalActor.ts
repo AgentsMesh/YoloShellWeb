@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { TerminalTarget } from "./target";
 import { TerminalControlFanout } from "./terminalControlFanout";
-import { TerminalLease } from "./terminalLease";
+import { TerminalLease, UnconfirmedLease } from "./terminalLease";
 import { TerminalStream } from "./terminalStream";
 
 const IDLE_MS = 15_000;
@@ -134,7 +134,7 @@ export class TerminalActor {
       this.control.assign(clientId);
     } catch (error) {
       if (this.closed) return;
-      this.control.deny(clientId, error instanceof Error ? error.message : "Terminal control failed");
+      this.control.deny(clientId, error instanceof Error ? error.message : "Terminal control failed", error instanceof UnconfirmedLease);
       if (this.lease.state !== "controlled") this.control.observe();
     }
   }

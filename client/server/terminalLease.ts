@@ -2,6 +2,8 @@ import { HubError, TerminalSession, type SessionState } from "../../sdk/src/inde
 import { hubEndpoint } from "./hub";
 import type { TerminalTarget } from "./target";
 
+export class UnconfirmedLease extends Error {}
+
 /** The actor's single Hub lease/input session; tabs only provide intents. */
 export class TerminalLease {
   private session: TerminalSession | null = null;
@@ -35,23 +37,43 @@ export class TerminalLease {
   }
 
   private async takeFromHub(): Promise<boolean> {
-    let session = await this.open();
-    if (this.closed) return false;
-    // A Hub restart closes the SDK's three private sockets without changing
-    // the actor or its browser sockets. Rebuild them before reporting failure.
-    if (!session.connected) {
-      await this.release();
-      session = await this.open();
-    }
+    if (this.session && !this.session.connected) await this.release();
+    let session: TerminalSession;
+    let generation: number | null;
     try {
-      return await this.attempt(session);
+      session = await this.open();
+      if (this.closed) return false;
+      if (session.connected && session.state === "controlled") return true;
+      if (!session.connected) throw new Error("Terminal control disconnected");
+      generation = await session.observe();
     } catch (error) {
       if (this.closed) return false;
       if (error instanceof HubError) throw error;
       await this.release();
       session = await this.open();
-      return this.attempt(session);
+      if (this.closed) return false;
+      generation = await session.observe();
     }
+    if (this.closed || this.session !== session) return false;
+    try {
+      if (generation === null) await session.acquire();
+      else await session.take(generation);
+    } catch (error) {
+      if (this.closed) return false;
+      const code = error instanceof HubError ? (error.data as { code?: string } | null)?.code : undefined;
+      if (error instanceof HubError && error.code !== -32603 && code !== "outcome_unknown") throw error;
+      // observe_lease exposes the current writer, but cannot recover a missing secret grant.
+      // Replaying even the original request may create a new grant. Only observe here.
+      await this.release();
+      let holder = "The current writer could not be checked.";
+      try {
+        const current = await (await this.open()).observe();
+        holder = current === null ? "There is currently no writer." : `A writer holds generation ${current}.`;
+      } catch { /* Keep the original write outcome uncertain. */ }
+      if (this.closed) return false;
+      throw new UnconfirmedLease(`Control was not confirmed. ${holder} Select Take control to try again.`);
+    }
+    return !this.closed && this.session === session && this.state === "controlled";
   }
 
   discardInput(): boolean {
@@ -83,16 +105,6 @@ export class TerminalLease {
     // The control request reports its own failure to the caller.
     await this.taking?.catch(() => false);
     await this.release();
-  }
-
-  private async attempt(session: TerminalSession): Promise<boolean> {
-    if (this.closed) return false;
-    if (session.state === "controlled") return true;
-    const generation = await session.observe();
-    if (this.closed || this.session !== session) return false;
-    if (generation === null) await session.acquire();
-    else await session.take(generation);
-    return !this.closed && this.session === session && this.state === "controlled";
   }
 
   private async open(): Promise<TerminalSession> {

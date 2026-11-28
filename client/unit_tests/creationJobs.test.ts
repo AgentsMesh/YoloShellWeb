@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CreationIntentStore } from "../server/creationIntent";
 import { HubTimeoutError } from "../../sdk/src/hubWire";
 import { CreationCoordinator } from "../server/creationJobs";
 import {
@@ -47,6 +51,24 @@ describe("durable creation jobs", () => {
     expect(() =>
       coordinator.start("shell", { ...body(), name: "two", idempotency_key }),
     ).toThrow("different creation request");
+  });
+
+  test("retained receipts deduplicate after restart and only pending work occupies admission slots", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "yolo-creation-admission-"));
+    const data = new CreationIntentStore(directory);
+    const { ops } = created();
+    const timing = { ...TIMING, maxPending: 1 };
+    const first = new CreationCoordinator(data, ops, timing);
+    const completedKey = key();
+    const done = first.start("shell", { ...body(), idempotency_key: completedKey });
+    expect(() => first.start("agent", { ...body(), provider: "codex", idempotency_key: key() })).toThrow("Too many");
+    await until(() => (first.job(done.job_id) as any).state === "done");
+    const recovered = new CreationCoordinator(new CreationIntentStore(directory), ops, timing);
+    expect(recovered.start("shell", { ...body(), idempotency_key: completedKey })).toMatchObject({ job_id: done.job_id, state: "done" });
+    const next = recovered.start("shell", { ...body(), idempotency_key: key() });
+    expect(next.job_id).not.toBe(done.job_id);
+    await until(() => (recovered.job(next.job_id) as any).state === "done");
+    expect(recovered.stats().intents).toBe(2);
   });
 
   test("recovers a lost shell reply through QueryCreation and finalize", async () => {

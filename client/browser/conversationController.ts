@@ -100,7 +100,15 @@ export async function loadOlder(): Promise<void> {
     return;
   }
   const cursor = state.conversation.nextCursor;
-  dispatch({ type: "conversation/olderStart" });
+  const request = Symbol();
+  const key = agentKey(target);
+  const current = () => {
+    const next = getState();
+    const selection = selected(next);
+    return next.conversation.older === request && next.selection.epoch === state.selection.epoch &&
+      selection?.kind === "agent" && agentKey(selection) === key && lens(next) === "chat";
+  };
+  dispatch({ type: "conversation/olderStart", request });
   renderConversation(false);
   const view = byId("conversation");
   const previousHeight = view.scrollHeight;
@@ -112,6 +120,7 @@ export async function loadOlder(): Promise<void> {
       since_revision: null,
       since_generation: null,
     });
+    if (!current()) return;
     if (!result.available || result.reading?.status !== "page" || !result.reading.page) {
       dispatch({ type: "request/status", text: "Older history is unavailable", kind: "bad" });
       return;
@@ -126,11 +135,13 @@ export async function loadOlder(): Promise<void> {
     renderConversation(false);
     view.scrollTop = view.scrollHeight - previousHeight;
   } catch (error) {
-    fail(error);
+    if (current()) fail(error);
   } finally {
-    dispatch({ type: "conversation/olderEnd" });
-    renderConversation(false);
-    renderSidebar();
-    renderStatus();
+    if (getState().conversation.older === request) {
+      dispatch({ type: "conversation/olderEnd", request });
+      renderConversation(false);
+      renderSidebar();
+      renderStatus();
+    }
   }
 }

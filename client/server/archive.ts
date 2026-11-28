@@ -1,93 +1,14 @@
-import { finishedTerminal, type TerminalPhase } from "../shared/terminalLifecycle";
 import { HubError } from "../../sdk/src/hub.ts";
 import { HubTimeoutError } from "../../sdk/src/hubWire";
 import { live } from "./archiveSource";
+import { lookup, type ArchiveOps } from "./archiveList";
 import { ApiError } from "./errors";
-import { terminalView } from "./machineView";
 import { record, uuid } from "./validate";
+
+export { listArchive, type ArchiveOps } from "./archiveList";
 
 const MAX_HISTORY = 4 * 1024 * 1024;
 const MAX_ENCODED = Math.ceil((MAX_HISTORY * 4) / 3) + 8;
-const MAX_ARCHIVED = 500;
-
-type Machine = { hub: string; machine: string; label: string; reachable: boolean };
-
-export type ArchiveOps = {
-  machines(): Machine[];
-  list(hub: string): Promise<{ terminals?: unknown[]; supports?: boolean }>;
-  history(hub: string, request: Record<string, unknown>): Promise<unknown>;
-};
-
-function lookup(machine: unknown, ops: ArchiveOps): Machine {
-  if (typeof machine !== "string") throw new ApiError(400, "Invalid machine");
-  const found = ops.machines().find((item) => item.machine === machine);
-  if (!found) throw new ApiError(400, "Unknown machine");
-  return found;
-}
-
-/** Fetch finished rows from their owning Hub on demand. */
-export async function listArchive(
-  machine?: string,
-  ops: ArchiveOps = live,
-): Promise<unknown> {
-  const known = ops.machines();
-  const selected = machine === undefined ? known : known.filter((item) => item.machine === machine);
-  if (machine !== undefined && selected.length === 0) {
-    throw new ApiError(400, "Unknown machine");
-  }
-  const terminals: unknown[] = [];
-  const unsupported: { machine: string; label: string }[] = [];
-  let reachable = 0;
-  let truncated = false;
-  let finished = 0;
-  let archived = 0;
-  for (const item of selected) {
-    if (!item.reachable) continue;
-    reachable += 1;
-    try {
-      const reply = await ops.list(item.hub);
-      if (reply.supports === false) {
-        unsupported.push({ machine: item.machine, label: item.label });
-      }
-      for (const value of reply.terminals ?? []) {
-        const row = value as (TerminalPhase & { address?: { hub_id?: string } }) | null;
-        if (!row || (row.address?.hub_id && row.address.hub_id !== item.hub)) continue;
-        if (row.archived ? reply.supports === false : !finishedTerminal(row)) continue;
-        if (terminals.length >= MAX_ARCHIVED) {
-          truncated = true;
-          break;
-        }
-        const terminal = terminalView(row, item.hub) as Record<string, unknown>;
-        if (row.archived) {
-          terminals.push(terminal);
-          archived += 1;
-        } else {
-          terminals.push({ ...terminal, finished: true });
-          finished += 1;
-        }
-      }
-    } catch (error) {
-      // One unreachable machine must not hide another machine's archive.
-      if (error instanceof HubError && (error.code === -32601 || error.code === -32602)) {
-        unsupported.push({ machine: item.machine, label: item.label });
-      }
-    }
-    if (truncated) break;
-  }
-  return {
-    machines: selected.map(({ machine: handle, label, reachable: live }) => ({
-      machine: handle,
-      label,
-      reachable: live,
-    })),
-    terminals,
-    reachable,
-    unsupported,
-    truncated,
-    archived,
-    finished,
-  };
-}
 
 export type ArchivedHistory = {
   data: Uint8Array;
@@ -103,25 +24,29 @@ function number(value: unknown, field: string): number {
   return value;
 }
 
-function failure(error: unknown): never {
+function failure(error: unknown, finished: boolean): never {
   if (error instanceof HubTimeoutError) {
-    throw new ApiError(504, "The machine did not return archived history in time");
+    throw new ApiError(504, "The machine did not return session output in time");
   }
   if (error instanceof HubError) {
     const code = (error.data as { code?: unknown } | null)?.code;
     if (error.code === -32601 || code === "unsupported") {
-      throw new ApiError(409, "This machine does not keep archived history");
+      throw new ApiError(409, "This Hub does not support reading retained session output.");
     }
-    if (code === "not_found") throw new ApiError(404, "That archived session is unavailable");
-    if (code === "conflict") throw new ApiError(409, "That archived session changed");
+    if (code === "unauthorized") throw new ApiError(403, "Reading output requires TerminalRead access to this machine.");
+    if (code === "not_found") throw new ApiError(404, "Retained output is unavailable for this runtime.");
+    if (code === "conflict" && finished) {
+      throw new ApiError(409, "Output is unavailable for this finished runtime. It may still be finalizing, or its Hub may require an update.");
+    }
+    if (code === "conflict" || code === "target_mismatch") throw new ApiError(409, "The selected runtime changed. Refresh History.");
     if (error.code === -32602) throw new ApiError(400, "Invalid archive history request");
-    throw new ApiError(502, "The machine could not read the archive");
+    throw new ApiError(502, "The machine could not read the retained output");
   }
   if (error instanceof ApiError) throw error;
   throw new ApiError(502, "The machine did not return archive history");
 }
 
-/** Read one archived runtime's retained raw output stream. */
+/** Read retained output for one exact runtime epoch. */
 export async function readArchivedHistory(
   body: Record<string, unknown>,
   ops: ArchiveOps = live,
@@ -150,7 +75,7 @@ export async function readArchivedHistory(
       ...(maxBytes === undefined ? {} : { max_bytes: maxBytes }),
     });
   } catch (error) {
-    failure(error);
+    failure(error, body.finished === true);
   }
   const history = (reply as { history?: Record<string, unknown> } | null)?.history;
   if (!history || typeof history.data !== "string" || history.data.length > MAX_ENCODED) {

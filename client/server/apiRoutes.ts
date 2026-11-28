@@ -26,7 +26,7 @@ export async function apiGet(url: URL, authorized: boolean): Promise<Response | 
     return Response.json(sanitize(await layout()));
   }
   if (url.pathname === "/api/archive") {
-    return Response.json(sanitize(await listArchive(query(url.searchParams.get("machine")))));
+    return Response.json(sanitize(await listArchive(query(url.searchParams.get("machine")), undefined, query(url.searchParams.get("cursor")))));
   }
   if (url.pathname === "/api/archive/history") {
     const max = url.searchParams.get("max_bytes");
@@ -34,6 +34,7 @@ export async function apiGet(url: URL, authorized: boolean): Promise<Response | 
       machine: query(url.searchParams.get("machine")),
       terminal_id: query(url.searchParams.get("terminal_id")),
       runtime_epoch: query(url.searchParams.get("runtime_epoch")),
+      finished: url.searchParams.get("finished") === "true",
       max_bytes: max === null ? undefined : Number(max),
     });
     return new Response(history.data, {

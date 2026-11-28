@@ -76,20 +76,6 @@ describe("web archive listing", () => {
     expect(result.unsupported).toEqual([{ machine, label: "This machine" }]);
   });
 
-  test("caps an unbounded archive list", async () => {
-    const { hub, epoch, ops } = harness();
-    const rows = Array.from({ length: 501 }, (_, index) =>
-      archived(hub, crypto.randomUUID(), `${epoch}-${index}`),
-    );
-    ops.list = async () => ({ terminals: rows, supports: true });
-    const result = (await listArchive(undefined, ops)) as {
-      terminals: unknown[];
-      truncated: boolean;
-    };
-    expect(result.terminals).toHaveLength(500);
-    expect(result.truncated).toBe(true);
-  });
-
   test("fetches finished and archived sessions on demand from the owning machine", async () => {
     const { hub, epoch, ops } = harness();
     const terminalId = crypto.randomUUID();
@@ -165,5 +151,11 @@ describe("web archive history", () => {
     await expect(
       readArchivedHistory({ machine, terminal_id: terminalId, runtime_epoch: epoch }, ops),
     ).rejects.toMatchObject({ status: 409 });
+    ops.history = async () => { throw new HubError(-32000, "older Hub requires archive", { code: "conflict" }); };
+    await expect(readArchivedHistory({ machine, terminal_id: terminalId, runtime_epoch: epoch, finished: true }, ops))
+      .rejects.toThrow("Hub may require an update");
+    ops.history = async () => { throw new HubError(-32000, "permission", { code: "unauthorized" }); };
+    await expect(readArchivedHistory({ machine, terminal_id: terminalId, runtime_epoch: epoch, finished: true }, ops))
+      .rejects.toMatchObject({ status: 403 });
   });
 });

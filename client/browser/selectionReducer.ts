@@ -72,6 +72,7 @@ export function lens(state: AppState, intent: Lens): AppState {
       lens: intent.lens,
       epoch: state.selection.epoch + 1,
     },
+    conversation: { ...state.conversation, older: null },
     request: { ...state.request, status: { text: "", kind: "" } },
   };
 }

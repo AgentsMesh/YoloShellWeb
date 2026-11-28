@@ -126,7 +126,7 @@ export type TerminalOutputFrame =
 
 export type TerminalControlFrame =
   | { type: "ready" }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; take_required?: boolean }
   | {
       type: "lease";
       state: WireLeaseState;

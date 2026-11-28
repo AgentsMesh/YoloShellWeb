@@ -125,6 +125,34 @@ describe("terminal lease session", () => {
     expect(fresh.acquired).toBe(1);
   });
 
+  test("a lost takeover receipt only observes the replacement writer until a new gesture", async () => {
+    const original = fake({ generation: 7 });
+    original.take = async (generation: number) => {
+      original.taken.push(generation);
+      throw new Error("reply lost");
+    };
+    const replacement = fake({ generation: 9 });
+    const { value, opened } = lease([original, replacement]);
+    await expect(value.take()).rejects.toThrow("A writer holds generation 9");
+    expect(opened).toEqual([original, replacement]);
+    expect(original.taken).toEqual([7]);
+    expect(replacement.observed).toBe(1);
+    expect(replacement.taken).toEqual([]);
+    expect(await value.take()).toBe(true);
+    expect(replacement.taken).toEqual([9]);
+  });
+
+  test("an unknown initial acquire remains read-only even when no writer is currently visible", async () => {
+    const original = fake();
+    original.acquire = async () => { original.acquired++; throw new HubError(-32000, "uncertain", { code: "outcome_unknown" }); };
+    const fresh = fake();
+    const { value } = lease([original, fresh]);
+    await expect(value.take()).rejects.toThrow("currently no writer");
+    expect(original.acquired).toBe(1);
+    expect(fresh.acquired).toBe(0);
+    expect(fresh.taken).toEqual([]);
+  });
+
   test("a reachable Hub conflict is not retried on a new session", async () => {
     const conflict = new HubError(-32000, "operation conflicts", { code: "conflict" });
     const broken = fake({ observeError: conflict });

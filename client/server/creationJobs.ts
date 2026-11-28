@@ -67,7 +67,7 @@ export class CreationCoordinator {
       if (this.retryAfterRestart(existing)) this.schedule(existing, 0);
       return { job_id: existing.id, state: publicState(existing) };
     }
-    if (this.store.size() >= this.timing.maxIntents) {
+    if (this.store.count(recoverable) >= this.timing.maxPending) {
       throw new ApiError(
         429,
         "Too many creation requests are awaiting reconciliation; check Agents and Shells before retrying",
@@ -119,7 +119,7 @@ export class CreationCoordinator {
     this.ensure();
     return {
       intents: this.store.size(),
-      unconfirmed: this.store.count("unconfirmed"),
+      unconfirmed: this.store.count(intent => intent.state === "unconfirmed"),
     };
   }
 
