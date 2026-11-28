@@ -94,13 +94,12 @@ reconnect; when the Worker journal is compacted the Hub falls back to the
 returning that fallback is retried with the snapshot seed, and a Hub predating
 the seed field is retried with the legacy seedless attach.
 
-Control is projected from the actor: one local controller, every other tab
-observing. Selecting a row is read-only. Typing or pasting takes control when the terminal
-is free and preserves the whole gesture, including text pastes over 64 KiB. When another
-tab controls, typing leaves it in control. **Take control** demotes the previous tab.
-Hidden tabs retain control until release, disconnect or takeover. Closing the last
-controller releases the actor's Hub lease. An external
-TUI or broker remains the Hub authority and demotes all tabs if it takes over.
+One local tab controls the terminal and every other tab observes. Selecting a row is read-only.
+Typing or pasting into a free terminal preserves the whole gesture, including text pastes over 64 KiB.
+**Take control** demotes the previous tab. A hidden tab retains control until release, disconnect or takeover.
+Closing the last controller releases the actor's Hub lease. An external TUI or broker that takes control demotes all tabs.
+If a writer change cannot be confirmed, the terminal stays read-only until you select **Take control**.
+An older browser can type in a free terminal and prompts you to reload before taking over an occupied one.
 On binding, a pending agent's terminal selection becomes the Agent selection
 while keeping the Terminal lens. Both sockets carry a 15 s heartbeat; a silent
 half-open flow, frozen tab or Hub restart reconnects and rebuilds the actor's

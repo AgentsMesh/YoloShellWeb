@@ -9,6 +9,7 @@ export type ControlHandle = {
 };
 
 const actors = new Map<string, TerminalActor>();
+const requiredTakes = new Map<string, number>();
 
 function key(target: TerminalTarget): string {
   return `${target.address.hub_id}:${target.address.terminal_id}:${target.runtime_epoch}`;
@@ -18,9 +19,12 @@ function get(target: TerminalTarget): TerminalActor {
   const id = key(target);
   let actor = actors.get(id);
   if (!actor) {
-    actor = new TerminalActor(target, () => {
-      if (actors.get(id) === actor) actors.delete(id);
-    });
+    actor = new TerminalActor(target, (requiredRevision) => {
+      if (actors.get(id) !== actor) return;
+      actors.delete(id);
+      if (requiredRevision !== undefined) requiredTakes.set(id, requiredRevision);
+    }, requiredTakes.get(id));
+    requiredTakes.delete(id);
     actors.set(id, actor);
   }
   return actor;
@@ -71,4 +75,5 @@ export function terminalLog(
 export function closeTerminals(): void {
   for (const actor of actors.values()) actor.close();
   actors.clear();
+  requiredTakes.clear();
 }

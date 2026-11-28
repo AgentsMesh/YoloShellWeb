@@ -6,10 +6,10 @@ import {
 
 export type StreamPhase = "connecting" | "seeding" | "live";
 export type LeasePhase = "unknown" | "observing" | "acquiring" | "controlled" | "lost" | "released";
-export type TakeIntent = "none" | "take";
+export type TakeIntent = "none" | "acquire" | "take";
 
 export type Effect =
-  | { kind: "take" }
+  | { kind: "take"; explicit: boolean }
   | { kind: "release" }
   | { kind: "discardInput"; reason: string }
   | { kind: "flushInput" }
@@ -26,6 +26,8 @@ export type Machine = {
   ready: boolean;
   intent: TakeIntent;
   takeSent: boolean;
+  takeRequired: boolean;
+  takeRevision: number | null;
   autoTake: boolean;
   otherController: boolean;
   viewers: number;
@@ -39,6 +41,8 @@ export function initial(autoTake: boolean): Machine {
     ready: false,
     intent: "none",
     takeSent: false,
+    takeRequired: false,
+    takeRevision: null,
     autoTake,
     otherController: false,
     viewers: 1,
@@ -51,7 +55,7 @@ export function leaseKnown(machine: Machine): boolean {
 }
 
 export function wants(machine: Machine): boolean {
-  return machine.intent === "take";
+  return machine.intent !== "none";
 }
 
 export function reset(machine: Machine): { machine: Machine; effects: Effect[] } {
@@ -61,6 +65,7 @@ export function reset(machine: Machine): { machine: Machine; effects: Effect[] }
       stream: "connecting",
       lease: "unknown",
       ready: false,
+      takeRevision: null,
       intent: "none",
       takeSent: false,
       otherController: false,

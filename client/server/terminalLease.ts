@@ -3,23 +3,25 @@ import { hubEndpoint } from "./hub";
 import type { TerminalTarget } from "./target";
 
 export class UnconfirmedLease extends Error {}
+export class WriterOccupied extends Error {}
 
 /** The actor's single Hub lease/input session; tabs only provide intents. */
 export class TerminalLease {
   private session: TerminalSession | null = null;
   private taking: Promise<boolean> | null = null;
   private closed = false;
+  private writing = false;
   private readonly connect: () => Promise<TerminalSession>;
 
   constructor(
     target: TerminalTarget,
-    onChange: (state: SessionState) => void,
+    private readonly onChange: (state: SessionState | "unconfirmed") => void,
     onError: (error: Error) => void,
     connect?: () => Promise<TerminalSession>,
   ) {
     this.connect =
       connect ??
-      (() => TerminalSession.open(hubEndpoint(), target, (state) => onChange(state), onError));
+      (() => TerminalSession.open(hubEndpoint(), target, onChange, onError));
   }
 
   get state(): SessionState {
@@ -30,13 +32,17 @@ export class TerminalLease {
     return this.session?.connected ?? false;
   }
 
-  take(): Promise<boolean> {
+  get pendingWrite(): boolean {
+    return this.writing;
+  }
+
+  take(explicit: boolean): Promise<boolean> {
     if (this.closed) return Promise.resolve(false);
-    this.taking ??= this.takeFromHub().finally(() => { this.taking = null; });
+    this.taking ??= this.takeFromHub(explicit).finally(() => { this.taking = null; });
     return this.taking;
   }
 
-  private async takeFromHub(): Promise<boolean> {
+  private async takeFromHub(explicit: boolean): Promise<boolean> {
     if (this.session && !this.session.connected) await this.release();
     let session: TerminalSession;
     let generation: number | null;
@@ -55,6 +61,8 @@ export class TerminalLease {
       generation = await session.observe();
     }
     if (this.closed || this.session !== session) return false;
+    if (generation !== null && !explicit) throw new WriterOccupied("A writer controls this terminal.");
+    this.writing = true;
     try {
       if (generation === null) await session.acquire();
       else await session.take(generation);
@@ -62,6 +70,7 @@ export class TerminalLease {
       if (this.closed) return false;
       const code = error instanceof HubError ? (error.data as { code?: string } | null)?.code : undefined;
       if (error instanceof HubError && error.code !== -32603 && code !== "outcome_unknown") throw error;
+      this.onChange("unconfirmed");
       // observe_lease exposes the current writer, but cannot recover a missing secret grant.
       // Replaying even the original request may create a new grant. Only observe here.
       await this.release();
@@ -71,7 +80,9 @@ export class TerminalLease {
         holder = current === null ? "There is currently no writer." : `A writer holds generation ${current}.`;
       } catch { /* Keep the original write outcome uncertain. */ }
       if (this.closed) return false;
-      throw new UnconfirmedLease(`Control was not confirmed. ${holder} Select Take control to try again.`);
+      throw new UnconfirmedLease(`Control was not confirmed. ${holder}`);
+    } finally {
+      this.writing = false;
     }
     return !this.closed && this.session === session && this.state === "controlled";
   }

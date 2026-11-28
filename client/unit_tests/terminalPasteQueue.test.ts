@@ -18,7 +18,7 @@ function view(state: WireLeaseState = "controlled") {
     setStatus: noop, setStdin: noop, showTake: noop, showError: noop, clearError: noop, focus: noop, fit: noop,
   }, false);
   const lease = (state: WireLeaseState, other = false) =>
-    control.control({ type: "lease", state, controlled: other || state === "controlled", controller: state === "controlled", viewers: 2 });
+    control.control({ type: "lease", take_revision: 0, state, controlled: other || state === "controlled", controller: state === "controlled", viewers: 2 });
   control.setStream(true, false);
   control.control({ type: "ready" });
   lease(state);

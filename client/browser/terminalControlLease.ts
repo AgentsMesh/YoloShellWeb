@@ -8,6 +8,7 @@ import {
 function takeIfReady(machine: Machine): { machine: Machine; effects: Effect[] } {
   if (
     !wants(machine) ||
+    (machine.takeRequired && machine.intent !== "take") ||
     machine.takeSent ||
     machine.lease === "controlled" ||
     !machine.ready ||
@@ -18,15 +19,16 @@ function takeIfReady(machine: Machine): { machine: Machine; effects: Effect[] } 
   }
   return {
     machine: { ...machine, takeSent: true },
-    effects: [{ kind: "take" }],
+    effects: [{ kind: "take", explicit: machine.intent === "take" }],
   };
 }
 
-function request(machine: Machine): { machine: Machine; effects: Effect[] } {
+function request(machine: Machine, explicit: boolean): { machine: Machine; effects: Effect[] } {
   if (machine.disposed || machine.lease === "controlled") {
     return { machine, effects: [] };
   }
-  const next = { ...machine, autoTake: false, intent: "take" as const, takeSent: false };
+  const intent = explicit || machine.intent === "take" ? "take" : "acquire";
+  const next: Machine = { ...machine, autoTake: false, intent, takeSent: false };
   const taken = takeIfReady(next);
   return {
     machine: taken.machine,
@@ -41,11 +43,11 @@ function maybeAutoTake(machine: Machine): { machine: Machine; effects: Effect[] 
   if (machine.lease === "controlled") {
     return { machine: { ...machine, autoTake: false }, effects: [] };
   }
-  if (machine.otherController) {
+  if (machine.otherController || machine.takeRequired) {
     return { machine: { ...machine, autoTake: false }, effects: [{ kind: "render" }] };
   }
   if (machine.lease === "acquiring") return { machine, effects: [] };
-  return request({ ...machine, autoTake: false });
+  return request(machine, false);
 }
 
 export function ready(machine: Machine): { machine: Machine; effects: Effect[] } {
@@ -61,6 +63,7 @@ export function ready(machine: Machine): { machine: Machine; effects: Effect[] }
 }
 
 function invalidatesInput(before: Machine, after: Machine): boolean {
+  if (after.takeRequired && after.lease !== "acquiring" && (!before.takeRequired || after.takeRevision !== before.takeRevision)) return true;
   if (after.otherController && !before.otherController) return true;
   if (before.lease === after.lease || before.lease === "unknown") return false;
   if (before.lease === "controlled" || after.lease === "lost" || after.lease === "released") return true;
@@ -69,13 +72,15 @@ function invalidatesInput(before: Machine, after: Machine): boolean {
 
 export function lease(
   machine: Machine,
-  message: { state?: unknown; controlled?: unknown; controller?: unknown; viewers?: unknown },
+  message: { state?: unknown; controlled?: unknown; controller?: unknown; viewers?: unknown; take_required?: boolean; take_revision?: number },
 ): { machine: Machine; effects: Effect[] } {
   const previous = machine.lease;
   const state = typeof message.state === "string" ? (message.state as Machine["lease"]) : previous;
   let next = {
     ...machine,
     lease: state,
+    takeRequired: message.take_required ?? machine.takeRequired,
+    takeRevision: message.take_revision ?? machine.takeRevision,
     otherController: message.controlled === true && message.controller !== true,
     viewers: typeof message.viewers === "number" ? message.viewers : machine.viewers,
   };
@@ -105,17 +110,17 @@ export function lease(
   return { machine: next, effects };
 }
 
-export function controlError(machine: Machine, message: string): { machine: Machine; effects: Effect[] } {
+export function controlError(machine: Machine, message: string, takeRequired = false): { machine: Machine; effects: Effect[] } {
   return {
-    machine: { ...machine, autoTake: false, intent: "none", takeSent: false },
+    machine: { ...machine, takeRequired: machine.takeRequired || takeRequired, autoTake: false, intent: "none", takeSent: false },
     effects: [{ kind: "discardInput", reason: message }, { kind: "showError", message }, { kind: "render" }],
   };
 }
 
-export function requestControl(machine: Machine): { machine: Machine; effects: Effect[] } {
-  if (machine.disposed || machine.lease === "controlled") return { machine, effects: [] };
-  if (machine.takeSent) return { machine: { ...machine, intent: "take" }, effects: [] };
-  return request(machine);
+export function requestControl(machine: Machine, explicit = false): { machine: Machine; effects: Effect[] } {
+  if (machine.disposed || machine.lease === "controlled" || machine.takeSent) return { machine, effects: [] };
+  if (!explicit && (machine.takeRequired || machine.otherController)) return { machine, effects: [] };
+  return request(machine, explicit);
 }
 
 export function release(machine: Machine): { machine: Machine; effects: Effect[] } {

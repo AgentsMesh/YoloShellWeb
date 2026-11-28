@@ -43,7 +43,7 @@ export class TerminalView {
   ) {
     this.control = new TerminalControl(
       {
-        sendTake: () => this.sockets?.take(),
+        sendTake: (explicit, revision) => this.sockets?.take(explicit, revision),
         sendRelease: () => this.sockets?.release(),
         sendInput: (data) => this.sockets?.input(data),
         setInputNotice: (text) => this.chrome.setInputNotice(text),

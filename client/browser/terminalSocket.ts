@@ -66,8 +66,8 @@ export class TerminalSockets {
     this.send(this.control, JSON.stringify({ type: "resize", cols, rows }));
   }
 
-  take(): void {
-    this.send(this.control, JSON.stringify({ type: "take" }));
+  take(explicit: boolean, revision: number): void {
+    this.send(this.control, JSON.stringify({ type: "take", explicit, take_revision: revision }));
   }
 
   release(): void {

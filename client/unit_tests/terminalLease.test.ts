@@ -72,7 +72,7 @@ describe("terminal lease session", () => {
     const pending = Promise.withResolvers<any>();
     const session = fake();
     const value = new TerminalLease(target, () => {}, () => {}, () => pending.promise);
-    const taking = value.take();
+    const taking = value.take(true);
     const closed = value.close();
     pending.resolve(session);
     expect(await taking).toBe(false);
@@ -80,7 +80,7 @@ describe("terminal lease session", () => {
     expect(session.acquired).toBe(0);
     expect(session.closes).toBe(1);
     expect(value.connected).toBe(false);
-    expect(await value.take()).toBe(false);
+    expect(await value.take(true)).toBe(false);
   });
 
   test("closing during an acquire releases the grant when the Hub replies", async () => {
@@ -93,7 +93,7 @@ describe("terminal lease session", () => {
       session.state = "controlled";
     };
     const { value } = lease([session]);
-    const taking = value.take();
+    const taking = value.take(true);
     await started.promise;
     const closed = value.close();
     finish.resolve();
@@ -108,7 +108,7 @@ describe("terminal lease session", () => {
     const fresh = fake({ generation: 7 });
     const { value, opened } = lease([dead, fresh]);
 
-    expect(await value.take()).toBe(true);
+    expect(await value.take(true)).toBe(true);
     expect(opened).toEqual([dead, fresh]);
     expect(dead.closes).toBe(1);
     expect(fresh.taken).toEqual([7]);
@@ -119,7 +119,7 @@ describe("terminal lease session", () => {
     const fresh = fake();
     const { value, opened } = lease([broken, fresh]);
 
-    expect(await value.take()).toBe(true);
+    expect(await value.take(true)).toBe(true);
     expect(opened).toEqual([broken, fresh]);
     expect(broken.closes).toBe(1);
     expect(fresh.acquired).toBe(1);
@@ -133,12 +133,12 @@ describe("terminal lease session", () => {
     };
     const replacement = fake({ generation: 9 });
     const { value, opened } = lease([original, replacement]);
-    await expect(value.take()).rejects.toThrow("A writer holds generation 9");
+    await expect(value.take(true)).rejects.toThrow("A writer holds generation 9");
     expect(opened).toEqual([original, replacement]);
     expect(original.taken).toEqual([7]);
     expect(replacement.observed).toBe(1);
     expect(replacement.taken).toEqual([]);
-    expect(await value.take()).toBe(true);
+    expect(await value.take(true)).toBe(true);
     expect(replacement.taken).toEqual([9]);
   });
 
@@ -147,7 +147,7 @@ describe("terminal lease session", () => {
     original.acquire = async () => { original.acquired++; throw new HubError(-32000, "uncertain", { code: "outcome_unknown" }); };
     const fresh = fake();
     const { value } = lease([original, fresh]);
-    await expect(value.take()).rejects.toThrow("currently no writer");
+    await expect(value.take(true)).rejects.toThrow("currently no writer");
     expect(original.acquired).toBe(1);
     expect(fresh.acquired).toBe(0);
     expect(fresh.taken).toEqual([]);
@@ -159,7 +159,7 @@ describe("terminal lease session", () => {
     const fresh = fake();
     const { value, opened } = lease([broken, fresh]);
 
-    await expect(value.take()).rejects.toBeInstanceOf(HubError);
+    await expect(value.take(true)).rejects.toBeInstanceOf(HubError);
     expect(opened).toEqual([broken]);
     expect(broken.closes).toBe(0);
   });
