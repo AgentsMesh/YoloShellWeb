@@ -32,13 +32,14 @@ function page(
 
 export function latest(state: AppState, intent: Latest): AppState {
   const generation = intent.historyGeneration ?? null;
-  const sameHistory = generation !== null && generation === state.conversation.historyGeneration && intent.nextCursor !== null;
+  const sameBoundary = generation !== null && generation === state.conversation.historyGeneration &&
+    intent.nextCursor !== null && JSON.stringify(intent.nextCursor) === JSON.stringify(state.conversation.nextCursor);
   return {
     ...state,
     conversation: {
       ...page(state, intent.entries, intent.nextCursor, intent.partial),
       historyGeneration: generation,
-      older: sameHistory ? state.conversation.older : null,
+      older: sameBoundary ? state.conversation.older : null,
     },
   };
 }

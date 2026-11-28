@@ -72,3 +72,42 @@ describe("chat history request ownership", () => {
     }
   }
 });
+
+test("a moving latest window retries its new boundary and keeps the intervening entry", async () => {
+  resetStore();
+  const agent = { cursor: { target: { address: { machine: "home", agent_id: "A" }, execution_id: "A" } },
+    terminal: { address: { machine: "home", terminal_id: "A" }, runtime_epoch: "A" },
+    lifecycle: { state: "running" }, freshness: "current", reachability: "reachable" };
+  dispatch({ type: "catalogue/replace", at: 1, snapshot: undefined, inventory: {
+    hubs: { hubs: [{ machine: "home", reachable: true }] }, agents: { agents: [agent] }, terminals: { terminals: [] },
+  } });
+  choose("A");
+  using node = spyOn(dom, "byId").mockReturnValue({ scrollHeight: 200, scrollTop: 22 } as HTMLElement);
+  using chat = spyOn(conversation, "renderConversation").mockImplementation(() => {});
+  using pane = spyOn(render, "renderPane").mockImplementation(() => {});
+  using sidebar = spyOn(render, "renderSidebar").mockImplementation(() => {});
+  using status = spyOn(render, "renderStatus").mockImplementation(() => {});
+  const stale = Promise.withResolvers<ConversationResult>(), retry = Promise.withResolvers<ConversationResult>();
+  using apiCall = spyOn(api, "conversation").mockReturnValueOnce(stale.promise).mockReturnValueOnce(retry.promise);
+  const range = (first: number, count = 64) => Array.from({ length: count }, (_, i) => ({ id: [first + i] }));
+  const page = (first: number) => ({ history_generation: [1], entries: range(first), next_cursor: { before_offset: first } });
+  const latest = (first: number) => frame({ type: "conversation", key: "home:A:A:A:A", reading: { status: "page", page: page(first) } });
+  latest(101);
+  const first = loadOlder();
+  latest(101);
+  expect(getState().conversation.older).not.toBeNull();
+  latest(102);
+  expect(getState().conversation.older).toBeNull();
+  const second = loadOlder();
+  expect(apiCall.mock.calls.map(([body]) => (body as { cursor: unknown }).cursor)).toEqual([
+    { before_offset: 101 }, { before_offset: 102 },
+  ]);
+  stale.resolve({ available: true, reading: { status: "page", page: page(37) } });
+  await first;
+  expect(getState().conversation.entries).toEqual(range(102));
+  expect(getState().conversation.older).not.toBeNull();
+  retry.resolve({ available: true, reading: { status: "page", page: page(38) } });
+  await second;
+  expect(getState().conversation.entries).toEqual(range(38, 128));
+  expect(getState().conversation.nextCursor).toEqual({ before_offset: 38 });
+});
