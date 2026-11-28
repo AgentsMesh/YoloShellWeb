@@ -35,6 +35,7 @@ export type SelectionState = {
 export type ConversationState = {
   entries: Entry[];
   nextCursor: Json | null;
+  historyGeneration: string | null;
   available: boolean;
   reason: string;
   note: string;
@@ -60,6 +61,7 @@ export function emptyConversation(): ConversationState {
   return {
     entries: [],
     nextCursor: null,
+    historyGeneration: null,
     available: true,
     reason: "",
     note: "",

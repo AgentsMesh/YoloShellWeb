@@ -29,6 +29,7 @@ export type Intent =
   | { type: "selection/interactionCleared" }
   | {
       type: "conversation/latest";
+      historyGeneration?: string;
       entries: Entry[];
       nextCursor: Json | null;
       partial: string[];

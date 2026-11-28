@@ -25,6 +25,7 @@ function agentKey(target: Selected): string {
 function applyPage(page: Page): void {
   dispatch({
     type: "conversation/latest",
+    historyGeneration: page.history_generation?.join(","),
     entries: page.entries ?? [],
     nextCursor: (page.next_cursor as Json | null) ?? null,
     partial: page.partial ?? [],
@@ -126,6 +127,8 @@ export async function loadOlder(): Promise<void> {
       return;
     }
     const page = result.reading.page as Page;
+    if (state.conversation.historyGeneration !== null &&
+        page.history_generation?.join(",") !== state.conversation.historyGeneration) return;
     dispatch({
       type: "conversation/olderAppend",
       entries: page.entries ?? [],

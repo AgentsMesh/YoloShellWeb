@@ -31,9 +31,15 @@ function page(
 }
 
 export function latest(state: AppState, intent: Latest): AppState {
+  const generation = intent.historyGeneration ?? null;
+  const sameHistory = generation !== null && generation === state.conversation.historyGeneration && intent.nextCursor !== null;
   return {
     ...state,
-    conversation: page(state, intent.entries, intent.nextCursor, intent.partial),
+    conversation: {
+      ...page(state, intent.entries, intent.nextCursor, intent.partial),
+      historyGeneration: generation,
+      older: sameHistory ? state.conversation.older : null,
+    },
   };
 }
 
