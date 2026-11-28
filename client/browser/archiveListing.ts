@@ -27,6 +27,10 @@ export class ArchiveListing {
   request(scope?: string): { machine?: string; cursor?: string; retry?: string } {
     if (this.next !== null || !this.retries.size) return { machine: scope, cursor: this.next ?? undefined };
     const [machine, cursor] = this.retries.entries().next().value!;
+    // An origin may disappear while the dialog is open. Let other pending
+    // origins progress even if this request fails before returning a page.
+    this.retries.delete(machine);
+    this.retries.set(machine, cursor);
     return { machine, cursor, retry: machine };
   }
 

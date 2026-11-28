@@ -87,3 +87,22 @@ test("an interrupted origin resumes at its own cursor while other machines finis
     expect(listing.summary()).not.toContain("could not list");
   }
 });
+
+test("a removed machine cannot starve a reachable peer in the retry queue", async () => {
+  const origins = [id(1), id(2)].map(hub => ({ hub, machine: machineFor(hub), label: hub, reachable: false }));
+  let known = [...origins];
+  const ops: ArchiveOps = {
+    machines: () => known,
+    list: async hub => ({ terminals: [{ address: { hub_id: hub, terminal_id: id(7) }, archived: true }], next: null }),
+    history: async () => ({}),
+  };
+  const listing = new ArchiveListing();
+  listing.append(await listArchive(undefined, ops));
+  const removed = listing.request();
+  known = origins.filter(o => o.machine !== removed.machine).map(o => ({ ...o, reachable: true }));
+  await expect(listArchive(removed.machine, ops, removed.cursor)).rejects.toThrow("Unknown machine");
+  const retry = listing.request();
+  expect(retry.machine).toBe(known[0].machine);
+  listing.append(await listArchive(retry.machine, ops, retry.cursor), retry.retry);
+  expect(listing.rows).toHaveLength(1);
+});
