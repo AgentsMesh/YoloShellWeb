@@ -52,3 +52,38 @@ test("a cursor remembers the scope and a stalled Hub cursor is surfaced to the u
   expect(second.next).toBeNull();
   expect(second.unavailable).toEqual([{ machine, label: "Home" }]);
 });
+
+test("an interrupted origin resumes at its own cursor while other machines finish", async () => {
+  for (const disconnected of [true, false]) {
+    const peers = [id(1), id(2)].map(hub => ({ hub, machine: machineFor(hub), label: hub, reachable: true }))
+      .sort((a, b) => a.machine.localeCompare(b.machine));
+    const [first, last] = peers;
+    let failing = false;
+    const ops: ArchiveOps = {
+      machines: () => peers,
+      list: async (hub, after) => {
+        if (hub === first.hub && failing) throw new Error("connection lost");
+        const n = after ? Number(after.terminal_id.slice(-3)) + 1 : 1;
+        const address = { hub_id: hub, terminal_id: id(n) };
+        return { terminals: [{ address, archived: true }], next: hub === first.hub && n < 6 ? address : null };
+      },
+      history: async () => ({}),
+    };
+    const listing = new ArchiveListing();
+    listing.append(await listArchive(undefined, ops));
+    first.reachable = !disconnected;
+    failing = true;
+    listing.append(await listArchive(undefined, ops, listing.next!));
+    expect(listing.rows.some(row => row.address?.machine === last.machine)).toBe(true);
+    expect(listing.hasMore).toBe(true);
+    expect(listing.summary()).toContain("could not list");
+    first.reachable = true;
+    failing = false;
+    const retry = listing.request();
+    expect(retry.machine).toBe(first.machine);
+    listing.append(await listArchive(retry.machine, ops, retry.cursor), retry.retry);
+    expect(listing.rows).toHaveLength(7);
+    expect(listing.hasMore).toBe(false);
+    expect(listing.summary()).not.toContain("could not list");
+  }
+});

@@ -27,7 +27,7 @@ function showList(): void {
   byId("archive-history").hidden = true;
   byId("archive-back").hidden = true;
   const more = byId<HTMLButtonElement>("archive-more");
-  more.hidden = !listing.next;
+  more.hidden = !listing.hasMore;
   more.disabled = false;
   archiveHistoryNote("");
   note(listing.summary());
@@ -87,12 +87,14 @@ async function loadPage(): Promise<void> {
   more.disabled = true;
   note("Loading session history…");
   try {
-    const page = await api.archive(machineScope, listing.next ?? undefined);
+    const position = listing.request(machineScope);
+    const page = await api.archive(position.machine, position.cursor);
     if (request !== revision || !byId<HTMLDialogElement>("archive").open) return;
     const start = listing.rows.length;
-    listing.append(page);
-    appendRows(start);
-    more.hidden = !listing.next;
+    listing.append(page, position.retry);
+    if (position.retry) byId("archive-list").replaceChildren();
+    appendRows(position.retry ? 0 : start);
+    more.hidden = !listing.hasMore;
     note(listing.summary());
   } catch (error) {
     if (request === revision) {

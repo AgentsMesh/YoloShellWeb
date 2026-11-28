@@ -26,18 +26,27 @@ export function lookup(machine: unknown, ops: ArchiveOps): ArchiveMachine {
 export async function listArchive(machine?: string, ops: ArchiveOps = live, cursor?: string) {
   const known = ops.machines();
   const selected = machine === undefined ? known : [lookup(machine, ops)];
-  const reachable = selected.filter(item => item.reachable).sort((a, b) => a.machine.localeCompare(b.machine));
+  const ordered = [...selected].sort((a, b) => a.machine.localeCompare(b.machine));
   const resume = cursor === undefined ? null : resumeArchive(cursor, machine);
   const unsupported = new Map<string, string>();
   const unavailable = new Map<string, string>();
+  const retries: { machine: string; cursor: string }[] = [];
   const terminals: Record<string, unknown>[] = [];
   let finished = 0;
   let archived = 0;
   let pages = 0;
   let next: string | null = null;
-  for (const origin of reachable) {
+  for (const origin of ordered) {
     if (resume && origin.machine.localeCompare(resume.origin) < 0) continue;
     let after = origin.machine === resume?.origin ? resume.after : null;
+    const defer = () => {
+      unavailable.set(origin.machine, origin.label);
+      retries.push({ machine: origin.machine, cursor: archiveCursor(origin.machine, origin.machine, after) });
+    };
+    if (!origin.reachable) {
+      defer();
+      continue;
+    }
     do {
       if (pages >= MAX_PAGES_PER_READ) {
         next = archiveCursor(machine, origin.machine, after);
@@ -55,13 +64,17 @@ export async function listArchive(machine?: string, ops: ArchiveOps = live, curs
           if (row.archived) { terminals.push(terminal); archived++; }
           else { terminals.push({ ...terminal, finished: true }); finished++; }
         }
-        after = nextAddress(page.next, after);
+        try {
+          after = nextAddress(page.next, after);
+        } catch {
+          // A malformed or nonadvancing Hub cursor cannot be retried.
+          unavailable.set(origin.machine, origin.label);
+          break;
+        }
       } catch (error) {
         if (error instanceof HubError && (error.code === -32601 || error.code === -32602)) {
           unsupported.set(origin.machine, origin.label);
-        } else {
-          unavailable.set(origin.machine, origin.label);
-        }
+        } else defer();
         break;
       }
     } while (after);
@@ -70,7 +83,8 @@ export async function listArchive(machine?: string, ops: ArchiveOps = live, curs
   const labels = (origins: Map<string, string>) => Array.from(origins, ([machine, label]) => ({ machine, label }));
   return {
     machines: selected.map(({ machine, label, reachable }) => ({ machine, label, reachable })),
-    terminals, reachable: reachable.length, unsupported: labels(unsupported), unavailable: labels(unavailable),
+    terminals, reachable: ordered.filter(item => item.reachable).length, unsupported: labels(unsupported),
+    unavailable: labels(unavailable), retries,
     next, truncated: next !== null, archived, finished,
   };
 }
