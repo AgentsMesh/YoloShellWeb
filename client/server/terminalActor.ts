@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { TerminalTarget } from "./target";
 import { TerminalControlFanout } from "./terminalControlFanout";
-import { TerminalLease } from "./terminalLease";
+import { TerminalLease, UnconfirmedLease, WriterOccupied } from "./terminalLease";
 import { TerminalStream } from "./terminalStream";
 
 const IDLE_MS = 15_000;
@@ -9,17 +9,19 @@ const IDLE_MS = 15_000;
 /** One upstream PTY stream/lease shared by every browser tab for an epoch. */
 export class TerminalActor {
   private readonly stream: TerminalStream;
-  private readonly control = new TerminalControlFanout(() => this.lease.discardInput());
+  private readonly control: TerminalControlFanout;
   private readonly lease: TerminalLease;
   private controlQueue: Promise<void> = Promise.resolve();
   private idle: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
 
   constructor(
-    private readonly target: TerminalTarget,
-    private readonly onIdle: () => void,
+    target: TerminalTarget,
+    private readonly onIdle: (requiredRevision?: number) => void,
+    requiredRevision?: number,
   ) {
     this.stream = new TerminalStream(target, () => this.close());
+    this.control = new TerminalControlFanout(() => this.lease.discardInput(), requiredRevision);
     this.lease = new TerminalLease(
       target,
       (state) => this.onLease(state),
@@ -63,13 +65,13 @@ export class TerminalActor {
       if (this.control.controlledBy === clientId) this.lease.enqueue(message);
       return;
     }
-    let value: { type?: unknown; cols?: unknown; rows?: unknown };
+    let value: { type?: unknown; cols?: unknown; rows?: unknown; explicit?: boolean; take_revision?: number };
     try {
       value = JSON.parse(message);
     } catch {
       return;
     }
-    if (value.type === "take") this.enqueueControl(() => this.take(ws, clientId));
+    if (value.type === "take") this.enqueueControl(() => this.take(ws, clientId, value.explicit === true, value.take_revision));
     else if (value.type === "release") this.enqueueControl(() => this.release(clientId));
     else if (value.type === "resize" && typeof value.cols === "number" && typeof value.rows === "number") {
       if (this.control.controlledBy === clientId) {
@@ -84,10 +86,11 @@ export class TerminalActor {
     if (this.closed) return;
     this.closed = true;
     this.cancelIdle();
+    if (this.lease.pendingWrite && this.control.requiredRevision === undefined) this.control.requireTake();
     this.stream.close();
     this.control.close();
     void this.lease.close();
-    this.onIdle();
+    this.onIdle(this.control.requiredRevision);
   }
 
   /**
@@ -114,16 +117,23 @@ export class TerminalActor {
     return this.controlQueue;
   }
 
-  private async take(ws: ServerWebSocket<unknown>, clientId: string): Promise<void> {
+  private async take(ws: ServerWebSocket<unknown>, clientId: string, explicit: boolean, revision?: number): Promise<void> {
     if (this.closed || !this.control.has(ws, clientId)) return;
+    const nextStep = revision === undefined
+      ? "Reload this page to get the updated Take control button."
+      : "Select Take control to try again.";
+    if (!this.control.acceptsTake(clientId, explicit, revision)) {
+      this.control.deny(clientId, `Terminal control changed. ${nextStep}`);
+      return;
+    }
     if (this.control.controlledBy === clientId && this.lease.state === "controlled") {
       this.control.assign(clientId);
       return;
     }
-    this.control.acquire(clientId);
+    this.control.acquire(clientId, explicit);
     try {
       if (this.lease.state !== "controlled") {
-        const held = await this.lease.take();
+        const held = await this.lease.take(explicit);
         if (this.closed) return;
         if (!held) throw new Error("Terminal control is unavailable");
       }
@@ -134,7 +144,10 @@ export class TerminalActor {
       this.control.assign(clientId);
     } catch (error) {
       if (this.closed) return;
-      this.control.deny(clientId, error instanceof Error ? error.message : "Terminal control failed");
+      const message = error instanceof UnconfirmedLease || error instanceof WriterOccupied
+        ? `${error.message} ${nextStep}`
+        : error instanceof Error ? error.message : "Terminal control failed";
+      this.control.deny(clientId, message, error instanceof UnconfirmedLease);
       if (this.lease.state !== "controlled") this.control.observe();
     }
   }
@@ -162,7 +175,8 @@ export class TerminalActor {
 
   private onLease(state: string): void {
     if (this.closed) return;
-    if (state === "lost") this.control.lost();
+    if (state === "unconfirmed") this.control.requireTake();
+    else if (state === "lost") this.control.lost();
     else if (state === "observing" || state === "released") this.control.observe();
   }
 

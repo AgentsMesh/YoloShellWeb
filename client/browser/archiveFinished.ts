@@ -1,11 +1,6 @@
 import { api } from "./api.js";
-import {
-  archiveHistoryNote,
-  disposeArchiveTerminal,
-  showArchiveTerminal,
-} from "./archiveHistory.js";
+import { archiveHistoryNote } from "./archiveHistory.js";
 import { byId } from "./dom.js";
-import { terminalTitle } from "./model.js";
 import type { Terminal } from "./types.js";
 
 export type FinishedRow = Terminal & { finished?: boolean };
@@ -22,22 +17,11 @@ export function clearFinished(): void {
   button().disabled = false;
 }
 
-/** Show the ended-but-not-archived detail instead of a history terminal. */
-export function showFinished(item: FinishedRow): void {
-  const epoch = item.runtime?.target?.runtime_epoch;
-  pending = item;
-  disposeArchiveTerminal();
-  showArchiveTerminal(false);
-  byId("archive-list").hidden = true;
-  byId("archive-history").hidden = false;
-  byId<HTMLButtonElement>("archive-back").hidden = false;
-  button().hidden = false;
-  button().disabled = !epoch;
-  archiveHistoryNote(
-    epoch
-      ? `${terminalTitle(item)} · ended but not archived`
-      : `${terminalTitle(item)} · ended; no runtime epoch is available`,
-  );
+/** Archiving is an explicit lifecycle action, independent of viewing output. */
+export function showFinished(item: FinishedRow, allowed: boolean): void {
+  pending = allowed ? item : null;
+  button().hidden = !allowed;
+  button().disabled = !item.runtime?.target?.runtime_epoch;
 }
 
 export async function archivePending(refresh: () => Promise<void>): Promise<void> {

@@ -111,7 +111,7 @@ export type TerminalClientFrame =
       client_id: string;
       target: WireTerminalTarget;
     }
-  | { type: "take" }
+  | { type: "take"; explicit?: boolean; take_revision?: number }
   | { type: "release" }
   | { type: "resize"; cols: number; rows: number }
   | { type: "ping" };
@@ -126,12 +126,14 @@ export type TerminalOutputFrame =
 
 export type TerminalControlFrame =
   | { type: "ready" }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; take_required?: boolean }
   | {
       type: "lease";
       state: WireLeaseState;
       controller: boolean;
       controlled: boolean;
+      take_required?: boolean;
+      take_revision?: number;
       viewers: number;
     }
   | { type: "presence"; viewers: number; controlled: boolean; mine: boolean };

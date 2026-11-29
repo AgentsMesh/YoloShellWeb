@@ -70,11 +70,11 @@ export class CreationIntentStore {
     return this.intents.size;
   }
 
-  count(state: IntentState): number {
+  count(matches: (intent: CreationIntent) => boolean): number {
     this.open();
     let total = 0;
     for (const intent of this.intents.values()) {
-      if (intent.state === state) total += 1;
+      if (matches(intent)) total += 1;
     }
     return total;
   }
@@ -93,7 +93,7 @@ export class CreationIntentStore {
     this.intents.set(intent.id, intent);
   }
 
-  /** Settled/failed jobs are readable for ten minutes; uncertain evidence is kept. */
+  /** Completed receipts expire after the retention period. Pending evidence is kept. */
   clean(now = Date.now(), ttl = TTL_MS): number {
     this.open();
     let removed = 0;

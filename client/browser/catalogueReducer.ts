@@ -102,7 +102,8 @@ export function scope(state: AppState, intent: Scope): AppState {
   return {
     ...state,
     ui: { ...state.ui, scope: intent.scope },
-    selection: clear ? { ...state.selection, selected: null } : state.selection,
+    selection: clear ? { ...state.selection, selected: null, epoch: state.selection.epoch + 1 } : state.selection,
+    conversation: clear ? emptyConversation() : state.conversation,
   };
 }
 

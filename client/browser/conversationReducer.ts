@@ -31,9 +31,16 @@ function page(
 }
 
 export function latest(state: AppState, intent: Latest): AppState {
+  const generation = intent.historyGeneration ?? null;
+  const sameBoundary = generation !== null && generation === state.conversation.historyGeneration &&
+    intent.nextCursor !== null && JSON.stringify(intent.nextCursor) === JSON.stringify(state.conversation.nextCursor);
   return {
     ...state,
-    conversation: page(state, intent.entries, intent.nextCursor, intent.partial),
+    conversation: {
+      ...page(state, intent.entries, intent.nextCursor, intent.partial),
+      historyGeneration: generation,
+      older: sameBoundary ? state.conversation.older : null,
+    },
   };
 }
 
@@ -66,10 +73,10 @@ export function failure(state: AppState, intent: ErrorIntent): AppState {
   };
 }
 
-export function olderStart(state: AppState): AppState {
+export function olderStart(state: AppState, request: symbol): AppState {
   return state.conversation.older
     ? state
-    : { ...state, conversation: { ...state.conversation, older: true } };
+    : { ...state, conversation: { ...state.conversation, older: request } };
 }
 
 export function olderAppend(state: AppState, intent: OlderAppend): AppState {
@@ -89,8 +96,8 @@ export function olderAppend(state: AppState, intent: OlderAppend): AppState {
   };
 }
 
-export function olderEnd(state: AppState): AppState {
-  return state.conversation.older
-    ? { ...state, conversation: { ...state.conversation, older: false } }
+export function olderEnd(state: AppState, request: symbol): AppState {
+  return state.conversation.older === request
+    ? { ...state, conversation: { ...state.conversation, older: null } }
     : state;
 }

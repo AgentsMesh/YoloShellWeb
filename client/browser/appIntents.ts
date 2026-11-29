@@ -29,6 +29,7 @@ export type Intent =
   | { type: "selection/interactionCleared" }
   | {
       type: "conversation/latest";
+      historyGeneration?: string;
       entries: Entry[];
       nextCursor: Json | null;
       partial: string[];
@@ -36,14 +37,14 @@ export type Intent =
   | { type: "conversation/unchanged" }
   | { type: "conversation/unavailable"; reason: string }
   | { type: "conversation/error"; message: string }
-  | { type: "conversation/olderStart" }
+  | { type: "conversation/olderStart"; request: symbol }
   | {
       type: "conversation/olderAppend";
       entries: Entry[];
       nextCursor: Json | null;
       partial: string[];
     }
-  | { type: "conversation/olderEnd" }
+  | { type: "conversation/olderEnd"; request: symbol }
   | { type: "request/busy"; busy: boolean }
   | { type: "request/status"; text: string; kind?: string }
   | { type: "attention/notify"; value: boolean }

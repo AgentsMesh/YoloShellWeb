@@ -10,8 +10,29 @@ export class TerminalControlFanout {
   private controller: string | null = null;
   private acquiringClient: string | null = null;
   private state: LeaseState = "observing";
+  private revision: number;
+  private takeRequired: boolean;
 
-  constructor(private readonly discardInput: () => boolean) {}
+  constructor(private readonly discardInput: () => boolean, requiredRevision?: number) {
+    this.takeRequired = requiredRevision !== undefined;
+    this.revision = requiredRevision ?? 0;
+  }
+
+  get requiredRevision(): number | undefined {
+    return this.takeRequired ? this.revision : undefined;
+  }
+
+  acceptsTake(clientId: string, explicit: boolean, revision: unknown): boolean {
+    if (explicit) return revision === this.revision;
+    if (this.takeRequired || (revision !== undefined && revision !== this.revision)) return false;
+    return this.controller === null || this.controller === clientId;
+  }
+
+  requireTake(): void {
+    this.revision++;
+    this.takeRequired = true;
+    this.lost();
+  }
 
   get count(): number {
     return this.sinks.size;
@@ -54,22 +75,25 @@ export class TerminalControlFanout {
   }
 
   assign(clientId: string): void {
+    if (this.controller !== clientId) this.revision++;
+    this.takeRequired = false;
     this.setController(clientId);
     this.acquiringClient = null;
     this.state = "controlled";
     this.broadcastLease();
   }
 
-  acquire(clientId: string): void {
+  acquire(clientId: string, explicit: boolean): void {
+    if (explicit) this.revision++;
     this.setController(null);
     this.acquiringClient = clientId;
     this.state = "acquiring";
     this.broadcastLease();
   }
 
-  deny(clientId: string, message: string): void {
+  deny(clientId: string, message: string, takeRequired = false): void {
     const sink = this.sinks.get(clientId);
-    if (sink) this.send(sink.ws, { type: "error", message });
+    if (sink) this.send(sink.ws, { type: "error", message, ...(takeRequired ? { take_required: true } : {}) });
     this.acquiringClient = null;
     this.sendLease(clientId);
   }
@@ -146,6 +170,8 @@ export class TerminalControlFanout {
       state,
       controller: this.controller === clientId,
       controlled: this.controller !== null,
+      take_required: this.takeRequired,
+      take_revision: this.revision,
       viewers: this.sinks.size,
     });
   }

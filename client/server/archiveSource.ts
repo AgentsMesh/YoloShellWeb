@@ -1,6 +1,7 @@
-import type { ArchiveOps } from "./archive";
+import type { ArchiveOps } from "./archiveList";
 import { getCatalogue } from "./catalogueService";
 import { archive, read } from "./hub";
+import type { Address } from "./archiveCursor";
 
 type Machine = { hub: string; machine: string; label: string; reachable: boolean };
 type Read = typeof read;
@@ -18,14 +19,16 @@ export function archiveOps(
 ): ArchiveOps {
   return {
     machines,
-    list: (hub) =>
+    list: (hub, after) =>
       readAt(hub, async (client) => {
         const hello = (await client.request("hello", {}, hub)) as {
           hello?: { methods?: unknown };
         };
         const methods = Array.isArray(hello.hello?.methods) ? hello.hello.methods : [];
-        const reply = (await client.list(hub, true)) as { terminals?: unknown[] };
-        return { terminals: reply.terminals, supports: methods.includes("read_terminal_history") };
+        const reply = await client.request("list", { include_archived: true, after }, hub) as
+          { terminals?: unknown[]; next?: Address | null };
+        if (!Array.isArray(reply.terminals)) throw new Error("The terminal catalogue is unavailable");
+        return { terminals: reply.terminals, next: reply.next ?? null, supports: methods.includes("read_terminal_history") };
       }),
     history: (hub, request) =>
       archiveAt(hub, (client) => client.readTerminalHistory(request, hub)),

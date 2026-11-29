@@ -13,7 +13,7 @@ const target = { address: { hub_id: "hub", terminal_id: "terminal" }, runtime_ep
 
 function socket() {
   const events: string[] = [];
-  const leases: { controlled: boolean; controller: boolean }[] = [];
+  const leases: { controlled: boolean; controller: boolean; take_revision: number }[] = [];
   const live = Promise.withResolvers<void>();
   const ws = {
     readyState: 1,
@@ -43,7 +43,7 @@ for (const ending of ["exited", "unreachable", "error"] as const) {
     using endpoint = spyOn(hub, "hubEndpoint").mockReturnValue({ socket: "/test", hubId: "hub" });
     using open = spyOn(TerminalAttachment, "open").mockResolvedValue(upstream as unknown as TerminalAttachment);
     const closed = Promise.withResolvers<void>();
-    const actor = new TerminalActor(target, closed.resolve);
+    const actor = new TerminalActor(target, () => closed.resolve());
     const output = socket();
     const control = socket();
     actor.attachOutput(output.ws);
@@ -140,7 +140,7 @@ for (const outcome of ["acknowledged", "invalid_lease", "outcome_unknown"]) {
       await actor.releaseForPrompt("observer");
       actor.message(first.ws, "first", new Uint8Array(65_537).fill(97));
       actor.message(first.ws, "first", Uint8Array.of(13));
-      actor.message(second.ws, "second", '{"type":"take"}');
+      actor.message(second.ws, "second", JSON.stringify({ type: "take", explicit: true, take_revision: second.leases.at(-1)?.take_revision }));
       await actor.releaseForPrompt("observer");
       actor.message(first.ws, "first", Uint8Array.of(99));
       actor.message(second.ws, "second", Uint8Array.of(98));

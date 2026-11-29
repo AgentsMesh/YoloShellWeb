@@ -17,7 +17,7 @@ export type Handler = (method: string, params: any, calls: Call[]) => unknown;
 export const TIMING: CreationTiming = {
   backoffMs: [0, 0, 0],
   maxAttempts: 2,
-  maxIntents: 10,
+  maxPending: 10,
   ttlMs: 60_000,
 };
 

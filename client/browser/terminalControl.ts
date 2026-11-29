@@ -66,20 +66,21 @@ export class TerminalControl {
           typeof message.message === "string" && message.message
             ? message.message
             : "Terminal control failed",
+          message.take_required,
         ),
       );
     }
   }
 
   input(data: Uint8Array): void {
-    if (this.machine.disposed || this.machine.otherController || !data.byteLength) return;
+    if (this.machine.disposed || this.machine.otherController || this.machine.takeRequired || !data.byteLength) return;
     this.inputs.input(data);
     if (this.inputs.pending && !this.controlled) this.requestControl();
   }
 
   paste(source: PasteSource, insert: (value: string) => void): void {
     if (this.machine.disposed) return;
-    if (this.machine.stream !== "live" || this.machine.otherController) {
+    if (this.machine.stream !== "live" || this.machine.otherController || this.machine.takeRequired) {
       this.host.setInputNotice("Take control of the live terminal and paste again.");
       return;
     }
@@ -97,8 +98,8 @@ export class TerminalControl {
     this.run(releaseEvent(this.machine));
   }
 
-  requestControl(): void {
-    this.run(requestEvent(this.machine));
+  requestControl(explicit = false): void {
+    this.run(requestEvent(this.machine, explicit));
   }
 
   dispose(): void {
@@ -115,7 +116,11 @@ export class TerminalControl {
   private apply(effect: Effect): void {
     switch (effect.kind) {
       case "take":
-        this.host.sendTake();
+        if (this.machine.takeRevision === null) {
+          this.run(controlError(this.machine, "Update the Web plugin and reload this page to take control."));
+          return;
+        }
+        this.host.sendTake(effect.explicit, this.machine.takeRevision);
         return;
       case "release":
         this.host.sendRelease();
@@ -150,7 +155,7 @@ export class TerminalControl {
   private render(): void {
     const view = presentation(this.machine);
     this.host.showTake(view.showTake);
-    this.host.setStatus(view.status, view.active);
+    this.host.setStatus(this.machine.takeRequired && !this.machine.takeSent ? "Read-only · select Take control" : view.status, view.active);
   }
 }
 

@@ -35,11 +35,12 @@ export type SelectionState = {
 export type ConversationState = {
   entries: Entry[];
   nextCursor: Json | null;
+  historyGeneration: string | null;
   available: boolean;
   reason: string;
   note: string;
   loaded: boolean;
-  older: boolean;
+  older: symbol | null;
 };
 
 export type RequestState = { busy: boolean; status: Status };
@@ -60,11 +61,12 @@ export function emptyConversation(): ConversationState {
   return {
     entries: [],
     nextCursor: null,
+    historyGeneration: null,
     available: true,
     reason: "",
     note: "",
     loaded: false,
-    older: false,
+    older: null,
   };
 }
 

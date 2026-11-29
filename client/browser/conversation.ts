@@ -62,8 +62,8 @@ export function renderConversation(stick = true): void {
   }
   note.hidden = note.textContent === "";
   const older = byId<HTMLButtonElement>("older");
-  older.hidden = !snapshot.conversation.nextCursor || snapshot.conversation.older;
-  older.disabled = snapshot.conversation.older;
+  older.hidden = !snapshot.conversation.nextCursor || Boolean(snapshot.conversation.older);
+  older.disabled = Boolean(snapshot.conversation.older);
   older.textContent = snapshot.conversation.older ? "Loading…" : "Load older messages";
   if (stick && (nearBottom || !hadTurns)) view.scrollTop = view.scrollHeight;
 }

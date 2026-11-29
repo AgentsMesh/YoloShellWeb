@@ -1,5 +1,5 @@
 export type TerminalControlHost = {
-  sendTake(): void;
+  sendTake(explicit: boolean, revision: number): void;
   sendRelease(): void;
   sendInput(data: Uint8Array): void;
   setInputNotice(text: string): void;

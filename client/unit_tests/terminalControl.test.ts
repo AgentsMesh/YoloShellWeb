@@ -29,7 +29,7 @@ function harness(autoTake = false) {
   );
   const ready = (state: string) => {
     control.control({ type: "ready" });
-    control.control({ type: "lease", state });
+    control.control({ type: "lease", take_revision: 0, state });
   };
   return { control, calls, ready };
 }
@@ -41,6 +41,34 @@ describe("terminal control", () => {
     ready("observing");
     expect(calls.take).toBe(0);
     expect(calls.status.at(-1)).toContain("Read-only");
+  });
+
+  test("an unconfirmed write requires the Take control button", () => {
+    const { control, calls, ready } = harness();
+    control.setStream(true, false);
+    ready("observing");
+    control.requestControl(true);
+    control.control({ type: "error", message: "Control was not confirmed", take_required: true });
+    control.input(Uint8Array.of(65));
+    control.paste("clipboard", () => { throw new Error("unexpected paste"); });
+    control.requestControl();
+    expect(calls.take).toBe(1);
+    expect(calls.status.at(-1)).toContain("select Take control");
+    control.requestControl(true);
+    expect(calls.take).toBe(2);
+  });
+
+  test("a new browser observes an older broker and explains the upgrade when control is requested", () => {
+    const { control, calls } = harness();
+    control.setStream(true, false);
+    control.control({ type: "ready" });
+    control.control({ type: "lease", state: "observing", controlled: false, controller: false, viewers: 1 });
+    expect(calls.error).toEqual([]);
+    control.input(Uint8Array.of(65));
+    control.requestControl(true);
+    expect(calls.take).toBe(0);
+    expect(calls.input).toEqual([]);
+    expect(calls.error.at(-1)).toContain("Update the Web plugin and reload");
   });
 
   test("empty emulator input never counts as control intent", () => {
@@ -57,7 +85,7 @@ describe("terminal control", () => {
     control.setStream(true, false);
     control.control({ type: "ready" });
     control.control({
-      type: "lease",
+      type: "lease", take_revision: 0,
       state: "observing",
       controlled: true,
       controller: false,
@@ -66,7 +94,7 @@ describe("terminal control", () => {
     control.input(Uint8Array.from([65]));
     expect(calls.take).toBe(0);
     expect(calls.input).toEqual([]);
-    control.requestControl();
+    control.requestControl(true);
     expect(calls.take).toBe(1);
   });
 
@@ -75,7 +103,7 @@ describe("terminal control", () => {
     control.setStream(true, false);
     control.control({ type: "ready" });
     control.control({
-      type: "lease",
+      type: "lease", take_revision: 0,
       state: "observing",
       controlled: true,
       controller: false,
@@ -83,13 +111,13 @@ describe("terminal control", () => {
     });
     expect(calls.take).toBe(0);
     expect(calls.status.at(-1)).toContain("Read-only");
-    control.requestControl();
+    control.requestControl(true);
     expect(calls.take).toBe(1);
   });
 
   test("explicit intent takes control after the lease is known", () => {
     const { control, calls, ready } = harness(false);
-    control.requestControl();
+    control.requestControl(true);
     expect(calls.take).toBe(0);
     ready("observing");
     expect(calls.take).toBe(1);
@@ -128,7 +156,7 @@ describe("terminal control", () => {
     expect(calls.release).toBe(1);
     expect(calls.take).toBe(1);
     expect(calls.input).toEqual([]);
-    control.control({ type: "lease", state: "controlled" });
+    control.control({ type: "lease", take_revision: 0, state: "controlled" });
     expect(calls.input).toEqual([[65]]);
   });
 
@@ -140,8 +168,8 @@ describe("terminal control", () => {
     control.input(Uint8Array.from([9]));
     control.release();
     expect(calls.release).toBe(1);
-    control.control({ type: "lease", state: "controlled" });
-    control.control({ type: "lease", state: "released" });
+    control.control({ type: "lease", take_revision: 0, state: "controlled" });
+    control.control({ type: "lease", take_revision: 0, state: "released" });
     expect(calls.input).toEqual([]);
   });
 
@@ -149,7 +177,7 @@ describe("terminal control", () => {
     const { control, calls } = harness(false);
     control.setStream(false, true);
     control.control({ type: "ready" });
-    control.control({ type: "lease", state: "controlled" });
+    control.control({ type: "lease", take_revision: 0, state: "controlled" });
     expect(calls.fits).toBe(0);
     control.setStream(true, false);
     expect(calls.fits).toBe(1);

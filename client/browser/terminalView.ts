@@ -43,7 +43,7 @@ export class TerminalView {
   ) {
     this.control = new TerminalControl(
       {
-        sendTake: () => this.sockets?.take(),
+        sendTake: (explicit, revision) => this.sockets?.take(explicit, revision),
         sendRelease: () => this.sockets?.release(),
         sendInput: (data) => this.sockets?.input(data),
         setInputNotice: (text) => this.chrome.setInputNotice(text),
@@ -85,7 +85,7 @@ export class TerminalView {
       term.focus();
       this.control.requestControl();
     };
-    this.chrome.onTake(() => this.control.requestControl());
+    this.chrome.onTake(() => this.control.requestControl(true));
     this.observer = observeTerminalSize(this.host, () => {
       if (this.control.controlled && !isSeeding(this.stream)) this.fitNow();
     });
